@@ -308,8 +308,23 @@ function writeFlag(key, on) {
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const divName = id => {
   const d = DIVISIONS.find(x => x.id === id);
-  return d ? (LANG === 'es' && d.es) || d.name : id;
+  if (!d) return id;
+  const tier = tierOf(id);
+  if (!tier) return (LANG === 'es' && d.es) || d.name;
+  // a split age group: "U-11 A" on admin pages, "U-11 Premier" on the public site
+  return `${ageBaseName(id)} ${location.hash.startsWith('#/admin') ? tier : TIER_NAMES[tier]}`;
 };
+// Age groups split in two (state.divTiers: U-11 → A, its added U-11 B → B). The schedule sheet says just
+// "U-11"; the pictures put "Premier"/"Challengers" small under it.
+const TIER_NAMES = { A: 'Premier', B: 'Challengers' };
+const tierOf = id => ((typeof state !== 'undefined' && state && state.divTiers) || {})[id] || '';
+function ageBaseName(id) {
+  const d = DIVISIONS.find(x => x.id === id);
+  if (!d) return id;
+  const base = d.custom && d.age ? DIVISIONS.find(x => x.id === d.age) || d : d;
+  return (LANG === 'es' && base.es) || base.name;
+}
+const sheetDivName = id => (tierOf(id) ? ageBaseName(id) : divName(id));
 const played = m => m.hs !== null && m.hs !== undefined;
 const byDateTime = (a, b) => a.date.localeCompare(b.date) || toMin(a.time) - toMin(b.time);
 
@@ -4983,10 +4998,12 @@ const sundayOf = date => addDays(date, -dayOfWeek(date));
 
 // Which game of the season a date is for a division: its place among the division's game days,
 // counting ahead for a date that has no games yet (same numbering as the Scores page).
+// A division that started partway through (a split age group starting at Game 6) counts on from there.
+const gameStart = div => Math.max(1, +((state.gameStart || {})[div]) || 1);
 function gameNumber(div, date) {
   const days = [...new Set([...state.matches, ...forfeitStubs(div)].filter(m => m.div === div && !m.playoff && !m.fromFriendly).map(m => m.date))].sort();
-  const i = days.indexOf(date);
-  return i >= 0 ? i + 1 : days.filter(d => d < date).length + 1;
+  const i = days.indexOf(date), skip = gameStart(div) - 1;
+  return (i >= 0 ? i + 1 : days.filter(d => d < date).length + 1) + skip;
 }
 
 // A game a withdrawn team had left, shown on its game day without a field or time:
@@ -5672,7 +5689,7 @@ function sheetHTML(date, sec) {
   if (sec === 'futsal') return futsalSheetHTML(date, day, fields);
   const divLabel = (r) => {
     const d = DIVISIONS.find(x => x.id === (isFriendly(date, r) ? sheetFriendlyDiv(r, sec) : r.hold ? r.hold.div : r.div));
-    return d ? (isTour(d) ? d.short || divName(d.id) : divName(d.id)).toUpperCase() : '';
+    return d ? (isTour(d) ? d.short || divName(d.id) : sheetDivName(d.id)).toUpperCase() : '';
   };
   const cell = (key, text, cls = '') => sheetCell(date, sec, key, text, 'td', cls);
   return `<article class="sheet-page">
@@ -5830,11 +5847,12 @@ function exportHeadHTML(what, div) {
   // "Winter 2026" → "Winter 2026 season"; a name that already says it ("Season 7") stays as it is.
   const sn = seasonName(div);
   const sub = tour ? (tour.dates ? tourWhen(tour) : '') : /season|temporada/i.test(sn) ? sn : t('seasonLine').replace('{s}', sn);
-  const label = (tour ? d.short || divName(div) : divName(div)).toUpperCase();
+  const label = (tour ? d.short || divName(div) : tierOf(div) ? ageBaseName(div) : divName(div)).toUpperCase();
+  const tier = !tour && tierOf(div) ? TIER_NAMES[tierOf(div)] : '';
   const game = what === 'standings' || what === 'scorers' ? gameThrough(div) : 0;
   return `<header class="export-head ${what === 'standings' ? 'eh-big' : ''}">${LOGO}<div class="eh-brand"><span>LA ALHAMBRA</span><span>SOCCER LEAGUE</span></div>
     ${what === 'standings' ? '<div class="eh-gap"></div>' : `<div class="eh-center"><b class="${title.length > 14 ? 'long' : ''}">${esc(title.toUpperCase())}</b>${sub ? `<span>${esc(sub.toUpperCase())}</span>` : ''}</div>`}
-    <div class="eh-right"><div class="eh-div ${label.length > 9 ? 'long' : label.length > 5 ? 'mid' : ''}">${esc(label)}</div>${game ? `<div class="eh-game">${esc(`${t('game')} ${game}`.toUpperCase())}</div>` : ''}</div></header>`;
+    <div class="eh-right"><div class="eh-div ${label.length > 9 ? 'long' : label.length > 5 ? 'mid' : ''}">${esc(label)}</div>${tier ? `<div class="eh-game eh-tier">${esc(tier.toUpperCase())}</div>` : ''}${game ? `<div class="eh-game">${esc(`${t('game')} ${game}`.toUpperCase())}</div>` : ''}</div></header>`;
 }
 function exportCardHTML(what, div) {
   const co = copaOf(div);
@@ -6389,6 +6407,7 @@ function seasonRounds(div, rounds = rotationOf(div).rounds || {}) {
   const picked = new Set(Object.values(rounds));
   const held = new Set((rotationOf(div).held || []).filter(r => !picked.has(r)));
   for (let g = 1; g <= n; g++) {
+    if (g < gameStart(div)) { out[g] = 0; continue; } // weeks before the division started
     const count = roundCount(rotationAt(div, g).size);
     if (used.size + [...held].filter(x => !used.has(x)).length >= count) used.clear();
     let r = rounds[g] ? ((rounds[g] - 1) % count) + 1 : 0;
@@ -7507,7 +7526,9 @@ function colGames(div, team, past) {
   const games = teamGames(div, team, past);
   if (past && past.scorerCols !== 'league') return Object.assign(games, { weeks: games.length }); // older seasons: the team's own order
   const all = past ? [...past.matches, ...forfeitStubs(div, past.withdrawn || [], past.matches)] : [...state.matches, ...forfeitStubs(div)];
-  const days = [...new Set(all.filter(m => m.div === div && !m.playoff && !m.fromFriendly).map(m => m.date))].sort();
+  // a division that started at Game 6 has G1–G5 as weeks with no game (greyed out)
+  const skip = past ? 0 : gameStart(div) - 1;
+  const days = [...Array.from({ length: skip }, () => ''), ...new Set(all.filter(m => m.div === div && !m.playoff && !m.fromFriendly).map(m => m.date))].sort();
   const out = [];
   games.forEach(m => { const i = days.indexOf(m.date); if (i >= 0 && !out[i]) out[i] = m; });
   return Object.assign(out, { weeks: days.length, days });

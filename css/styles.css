@@ -1932,3 +1932,4 @@ form[data-form^="pa-"] > .field, .pa-card form > .field { margin-bottom: 12px; }
   .team-cell .long-name { font-size: .86em; letter-spacing: -.01em; }
   .team-cell .team-with-logo > span { min-width: 0; overflow-wrap: anywhere; }
 }
+.eh-tier { margin-top: 2px; }
