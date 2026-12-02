@@ -1935,4 +1935,4 @@ form[data-form^="pa-"] > .field, .pa-card form > .field { margin-bottom: 12px; }
 .eh-tier { margin-top: 2px; }
 .dd-grid .dd-pair { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 /* Save-as-image post: the division, tier and game in the same soft white the league name shows */
-.post-block .export-head .eh-right { color: #fefcf2; }
+.post-block .export-head .eh-right { color: #f3eee0; }
