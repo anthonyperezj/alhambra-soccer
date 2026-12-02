@@ -6092,7 +6092,9 @@ const imgKey = kind => ({ scorers: 'scorerImage', scores: 'scoresImage' }[kind] 
 // from the settings used before divisions had their own, then the defaults.
 const imgDefaults = kind => (kind === 'scorers' ? SCORER_IMG_DEFAULTS : kind === 'scores' ? SCORES_IMG_DEFAULTS : TABLE_DEFAULTS);
 const imgSet = (kind = 'standings', div = ui.adminDiv) => {
-  const d = imgDefaults(kind), o = { ...(state[imgKey(kind)] || {}), ...((state[`${imgKey(kind)}ByDiv`] || {})[div] || {}) };
+  // an added age group (U-11 B) with nothing set yet looks like the age group it comes from (U-11)
+  const byDiv = state[`${imgKey(kind)}ByDiv`] || {}, from = (DIVISIONS.find(x => x.id === div && x.custom && x.age) || {}).age;
+  const d = imgDefaults(kind), o = { ...(state[imgKey(kind)] || {}), ...(byDiv[div] || (from && byDiv[from]) || {}) };
   return { ...d, ...o, ...(d.colWidths ? { colWidths: { ...d.colWidths, ...(o.colWidths || {}) } } : {}) };
 };
 const tableSet = div => imgSet('standings', div);
