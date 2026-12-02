@@ -7079,19 +7079,27 @@ function teamBadge(name, big, div) {
     : esc(name.slice(0, 2).toUpperCase())}</span>`;
 }
 
-// Shrink an uploaded image to a small square logo (keeps the whole image, transparent padding).
+// Shrink an uploaded image to a square logo (keeps the whole image, transparent padding). 384 px so it stays
+// sharp in the saved pictures (logos there are about 190 px); WebP keeps it about as small as the old
+// 128 px PNG. A browser that can't make WebP saves a 256 px PNG instead.
 function readLogo(file) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
-      const size = 128;
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = size;
-      const scale = Math.min(size / img.width, size / img.height);
-      const w = img.width * scale, h = img.height * scale;
-      canvas.getContext('2d').drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+      const draw = size => {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = size;
+        const scale = Math.min(size / img.width, size / img.height);
+        const w = img.width * scale, h = img.height * scale;
+        const g = canvas.getContext('2d');
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+        return canvas;
+      };
+      let url = draw(384).toDataURL('image/webp', 0.92);
+      if (!url.startsWith('data:image/webp')) url = draw(256).toDataURL('image/png');
       URL.revokeObjectURL(img.src);
-      resolve(canvas.toDataURL('image/png'));
+      resolve(url);
     };
     img.onerror = reject;
     img.src = URL.createObjectURL(file);
