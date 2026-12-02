@@ -1411,6 +1411,15 @@ const hasScorers = div => {
 };
 const scorerDiv = div => (hasScorers(div) ? div : '40');
 
+// In a division menu, a split age group's two halves (U-11 Premier · U-11 Challengers) share their own row.
+function ddItems(list, btn) {
+  const out = [];
+  list.forEach(d => {
+    if (tierOf(d.id) === 'B' && out.length && out[out.length - 1].pairOf === ageBaseName(d.id)) { out[out.length - 1].html += btn(d); return; }
+    out.push(tierOf(d.id) ? { pairOf: ageBaseName(d.id), html: btn(d) } : { html: btn(d) });
+  });
+  return out.map(x => (x.pairOf ? `<div class="dd-pair">${x.html}</div>` : x.html)).join('');
+}
 function divPills(active, attr = 'data-div', { scorers = false, tours = false } = {}) {
   const btn = d => `<button class="pill ${d.id === active ? 'active' : ''}" ${attr}="${d.id}">${esc(divName(d.id))}</button>`;
   const shown = d => !isTour(d) && (!scorers || hasScorers(d.id));
@@ -1422,7 +1431,7 @@ function divPills(active, attr = 'data-div', { scorers = false, tours = false } 
       <summary class="pill ${current ? 'active' : ''}">${t(label)}${current ? ' · ' + esc(divName(current.id).replace(/^Futsal /, '')) : ''} <span class="caret">▾</span></summary>
       <div class="dd-menu">
         <p class="dd-title">${t(title)}</p>
-        <div class="dd-grid ${group}">${list.map(btn).join('')}</div>
+        <div class="dd-grid ${group}">${ddItems(list, btn)}</div>
       </div>
     </details>`;
   };

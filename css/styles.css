@@ -1933,3 +1933,4 @@ form[data-form^="pa-"] > .field, .pa-card form > .field { margin-bottom: 12px; }
   .team-cell .team-with-logo > span { min-width: 0; overflow-wrap: anywhere; }
 }
 .eh-tier { margin-top: 2px; }
+.dd-grid .dd-pair { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
