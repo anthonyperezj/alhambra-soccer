@@ -1936,3 +1936,5 @@ form[data-form^="pa-"] > .field, .pa-card form > .field { margin-bottom: 12px; }
 .dd-grid .dd-pair { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 /* Save-as-image post: the division, tier and game in the same soft white the league name shows */
 .post-block .export-head .eh-right { color: #f3eee0; }
+.rc-life { color: #b3261e; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; }
+.rc-life-pick { align-self: end; justify-self: start; margin-bottom: 4px; }

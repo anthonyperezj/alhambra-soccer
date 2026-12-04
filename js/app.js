@@ -1040,6 +1040,8 @@ const teamGamesAfter = (div, team, date) => state.matches
   .sort(byDateTime);
 
 function redCardStatus(c) {
+  // banned for life: never served, stays with the active cards
+  if (c.life) return { served: 0, done: false, back: null };
   const after = teamGamesAfter(c.div, c.team, c.date);
   const missed = after.slice(0, c.games);
   const served = missed.filter(m => played(m) || playedDate(m) < todayISO()).length;
@@ -1069,6 +1071,8 @@ function rcGameOptions(div, team) {
 }
 const rcPlayers = (div, team) => state.scorers.filter(x => x.div === div && x.team === team && !x.own).map(x => x.name);
 
+// A suspension's length: a number of games, or 'life'.
+const rcLen = n => (n === 'life' ? t('rcLife') : gamesCount(n));
 function pageAdminRedCards() {
   // With a division picked, the cards can be narrowed to one team.
   const rcTeams = ui.rcDiv ? [...new Set([...(state.teams[ui.rcDiv] || []), ...(state.redCards || []).filter(c => c.div === ui.rcDiv).map(c => c.team)])].sort((a, b) => a.localeCompare(b)) : [];
@@ -1094,11 +1098,12 @@ function pageAdminRedCards() {
       })() : ''}
       ${c.reason ? `<p class="rc-line"><span class="muted">${t('refReport')}:</span> ${esc(c.reason)}</p>` : ''}
       ${c.staffNotes ? `<p class="rc-line"><span class="muted">${t('staffNotes')}:</span> ${esc(c.staffNotes)}</p>` : ''}
-      <p class="rc-line"><span class="muted">${t('rcSuspension')}:</span> ${gamesCount(c.games)} · ${t('rcServed')} ${Math.min(st.served, c.games)} ${t('of')} ${c.games}</p>
-      ${(c.changes || []).map(ch => `<p class="rc-line rc-change"><span class="muted">${t('rcChanged')} ${fmtDate(ch.on)}:</span> ${gamesCount(ch.from)} → ${gamesCount(ch.to)}${ch.note ? ` · ${esc(ch.note)}` : ''}</p>`).join('')}
+      <p class="rc-line"><span class="muted">${t('rcSuspension')}:</span> ${c.life ? `<b class="rc-life">${t('rcLife')}</b>` : `${gamesCount(c.games)} · ${t('rcServed')} ${Math.min(st.served, c.games)} ${t('of')} ${c.games}`}</p>
+      ${(c.changes || []).map(ch => `<p class="rc-line rc-change"><span class="muted">${t('rcChanged')} ${fmtDate(ch.on)}:</span> ${rcLen(ch.from)} → ${rcLen(ch.to)}${ch.note ? ` · ${esc(ch.note)}` : ''}</p>`).join('')}
       ${ui.rcEdit === c.id ? `<form class="rc-edit" data-form="rc-edit" data-id="${c.id}">
           <div class="league-grid">
             <label class="field">${t('rcGamesOut')}<input class="input" name="games" type="number" min="1" max="20" inputmode="numeric" value="${c.games}"></label>
+            <label class="check-pill rc-life-pick"><input type="checkbox" name="life" ${c.life ? 'checked' : ''}><span>${t('rcLife')}</span></label>
             <label class="field">${t('rcChangeDate')}<input class="input" name="on" type="date" value="${todayISO()}"></label>
           </div>
           <label class="field">${t('rcChangeWhy')}<input class="input" name="note" autocomplete="off" placeholder="${t('rcChangeHint')}"></label>
@@ -1131,6 +1136,7 @@ function pageAdminRedCards() {
       <div class="league-grid">
         <label class="field">${t('rcGame')}<select class="select" name="match" disabled><option value="">${t('chooseOne')}</option></select></label>
         <label class="field">${t('rcGamesOut')}<input class="input" name="games" type="number" min="1" max="20" inputmode="numeric" value="1"></label>
+        <label class="check-pill rc-life-pick"><input type="checkbox" name="life"><span>${t('rcLife')}</span></label>
       </div>
       <label class="field">${t('refReport')}<textarea class="input" name="reason" rows="2" placeholder="${t('rcReasonHint')}"></textarea></label>
       <label class="field">${t('staffNotes')} <span class="muted small">(${t('optional')})</span><textarea class="input" name="staffNotes" rows="2" placeholder="${t('staffNotesHint')}"></textarea></label>
@@ -1344,13 +1350,14 @@ function addRedCard(form) {
   const warn = form.querySelector('.warn');
   const div = f.get('div'), team = f.get('team'), player = (f.get('player') || '').trim();
   const m = state.matches.find(x => x.id === +f.get('match'));
-  const games = parseInt(f.get('games'), 10);
-  const missing = [[div, 'division'], [team, 'team'], [player, 'player'], [m, 'rcGame'], [games >= 1 && games <= 20, 'rcGamesOut']]
+  const life = f.get('life') === 'on';
+  const games = life ? parseInt(f.get('games'), 10) || 1 : parseInt(f.get('games'), 10);
+  const missing = [[div, 'division'], [team, 'team'], [player, 'player'], [m, 'rcGame'], [life || (games >= 1 && games <= 20), 'rcGamesOut']]
     .filter(([ok]) => !ok).map(([, k]) => t(k));
   if (missing.length) { warn.textContent = `${t('fillIn')}: ${missing.join(', ')}`; warn.hidden = false; return; }
-  const c = { id: `rc${Date.now().toString(36)}`, div, team, player, matchId: m.id, date: m.date, games, reason: (f.get('reason') || '').trim(), staffNotes: (f.get('staffNotes') || '').trim() };
+  const c = { id: `rc${Date.now().toString(36)}`, div, team, player, matchId: m.id, date: m.date, games, ...(life ? { life: true } : {}), reason: (f.get('reason') || '').trim(), staffNotes: (f.get('staffNotes') || '').trim() };
   state.redCards = [...(state.redCards || []), c];
-  logAction(`${t('rcAdded')} · ${divName(div)}: ${player} (${team}) · ${gamesCount(games)}`);
+  logAction(`${t('rcAdded')} · ${divName(div)}: ${player} (${team}) · ${life ? t('rcLife') : gamesCount(games)}`);
   save(); render();
   return toast(`${t('rcAdded')}: ${player}`);
 }
@@ -8912,19 +8919,21 @@ document.addEventListener('submit', e => {
     case 'rc-edit': {
       // Longer or shorter suspension: the change, the date it was decided and why are kept on the card.
       const c = state.redCards.find(x => x.id === form.dataset.id);
-      const games = parseInt(form.games.value, 10), on = form.on.value, note = form.note.value.trim();
+      const life = form.life.checked;
+      const games = parseInt(form.games.value, 10) || (life ? c.games : NaN), on = form.on.value, note = form.note.value.trim();
       const warn = form.querySelector('.warn');
-      const missing = [[games >= 1 && games <= 20, 'rcGamesOut'], [on, 'rcChangeDate']].filter(([ok]) => !ok).map(([, k]) => t(k));
+      const missing = [[life || (games >= 1 && games <= 20), 'rcGamesOut'], [on, 'rcChangeDate']].filter(([ok]) => !ok).map(([, k]) => t(k));
       if (missing.length) { warn.textContent = `${t('fillIn')}: ${missing.join(', ')}`; warn.hidden = false; return; }
       const staffNotes = form.staffNotes.value.trim();
       if (staffNotes !== (c.staffNotes || '')) {
         c.staffNotes = staffNotes;
         logAction(`${t('staffNotes')} · ${divName(c.div)}: ${c.player} (${c.team})`);
       }
-      if (games !== c.games) {
-        c.changes = [...(c.changes || []), { on, from: c.games, to: games, note }];
-        logAction(`${t('rcEdited')} · ${divName(c.div)}: ${c.player} (${c.team}) · ${gamesCount(c.games)} → ${gamesCount(games)}${note ? ` · ${note}` : ''}`);
-        c.games = games;
+      const was = c.life ? 'life' : c.games, now = life ? 'life' : games;
+      if (now !== was) {
+        c.changes = [...(c.changes || []), { on, from: was, to: now, note }];
+        logAction(`${t('rcEdited')} · ${divName(c.div)}: ${c.player} (${c.team}) · ${rcLen(was)} → ${rcLen(now)}${note ? ` · ${note}` : ''}`);
+        if (life) c.life = true; else { delete c.life; c.games = games; }
       }
       ui.rcEdit = null;
       save(); render();
