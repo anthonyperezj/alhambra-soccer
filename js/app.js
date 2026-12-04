@@ -5581,8 +5581,15 @@ function sheetTitles(date, sec) {
     if (!regular.length) return [`YOUTH - ${t('playoffs').toUpperCase()}`, ...(tours.length ? [tourText(tours).toUpperCase()] : [])];
     const counts = {};
     regular.forEach(d => { const n = gameNumber(d.id, date); counts[n] = (counts[n] || 0) + 1; });
-    const n = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
-    return [`YOUTH - JORNADA #${n}`, ...(po.length ? [`${t('playoffs').toUpperCase()}: ${divRuns('youth', po).toUpperCase()}`] : []), ...(tours.length ? [tourText(tours).toUpperCase()] : [])];
+    // The split age groups (Premier & Challengers) started over, so when their game number differs from the
+    // rest of youth they get a short second line: "YOUTH - JORNADA #6" / "PREMIER & CHALLENGERS - JORNADA #1".
+    const numsOf = list => [...new Set(list.map(d => gameNumber(d.id, date)))].sort((x, y) => x - y);
+    const main = regular.filter(d => !tierOf(d.id)), split = regular.filter(d => tierOf(d.id));
+    const mainNums = numsOf(main), splitNums = numsOf(split);
+    const same = !main.length || !split.length || (mainNums.length === 1 && splitNums.join() === mainNums.join());
+    const head = same ? [`YOUTH - JORNADA #${numsOf(regular).join(' / #')}`]
+      : [`YOUTH - JORNADA #${mainNums.join(' / #')}`, `PREMIER & CHALLENGERS - JORNADA #${splitNums.join(' / #')}`];
+    return [...head, ...(po.length ? [`${t('playoffs').toUpperCase()}: ${divRuns('youth', po).toUpperCase()}`] : []), ...(tours.length ? [tourText(tours).toUpperCase()] : [])];
   }
   // Same order as the league's sheet: Varonil, then Femenil / 40+ on the next line.
   const order = ['varonil', 'femenil', '40'];
