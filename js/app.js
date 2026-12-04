@@ -1079,7 +1079,8 @@ function pageAdminRedCards() {
   if (!rcTeams.includes(ui.rcTeam)) ui.rcTeam = '';
   const cards = [...(state.redCards || [])].filter(c => (!ui.rcDiv || c.div === ui.rcDiv) && (!ui.rcTeam || c.team === ui.rcTeam)).sort((a, b) => b.date.localeCompare(a.date));
   const withStatus = cards.map(c => ({ c, st: redCardStatus(c) }));
-  const active = withStatus.filter(x => !x.st.done), served = withStatus.filter(x => x.st.done);
+  const banned = withStatus.filter(x => x.c.life);
+  const active = withStatus.filter(x => !x.st.done && !x.c.life), served = withStatus.filter(x => x.st.done && !x.c.life);
   const card = ({ c, st }) => {
     const m = state.matches.find(x => x.id === c.matchId);
     return `<article class="card rc-card ${st.done ? 'is-served' : ''}">
@@ -1153,6 +1154,10 @@ function pageAdminRedCards() {
     ${served.length ? `<section class="reg-section">
       <h2 class="section-title">${t('rcServedTitle')} <span class="muted">(${served.length})</span></h2>
       <div class="rc-grid">${served.map(card).join('')}</div>
+    </section>` : ''}
+    ${banned.length ? `<section class="reg-section">
+      <h2 class="section-title">${t('rcLifeTitle')} <span class="muted">(${banned.length})</span></h2>
+      <div class="rc-grid">${banned.map(card).join('')}</div>
     </section>` : ''}
 `);
 }
