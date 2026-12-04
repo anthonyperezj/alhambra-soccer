@@ -1103,7 +1103,7 @@ function pageAdminRedCards() {
       ${(c.changes || []).map(ch => `<p class="rc-line rc-change"><span class="muted">${t('rcChanged')} ${fmtDate(ch.on)}:</span> ${rcLen(ch.from)} → ${rcLen(ch.to)}${ch.note ? ` · ${esc(ch.note)}` : ''}</p>`).join('')}
       ${ui.rcEdit === c.id ? `<form class="rc-edit" data-form="rc-edit" data-id="${c.id}">
           <div class="league-grid">
-            <label class="field">${t('rcGamesOut')}<input class="input" name="games" type="number" min="1" max="20" inputmode="numeric" value="${c.games}"></label>
+            <label class="field rc-games">${t('rcGamesOut')}<input class="input" name="games" type="number" min="1" max="20" inputmode="numeric" value="${c.life ? '' : c.games}"></label>
             <label class="check-pill rc-life-pick"><input type="checkbox" name="life" ${c.life ? 'checked' : ''}><span>${t('rcLife')}</span></label>
             <label class="field">${t('rcChangeDate')}<input class="input" name="on" type="date" value="${todayISO()}"></label>
           </div>
@@ -1136,7 +1136,7 @@ function pageAdminRedCards() {
       </div>
       <div class="league-grid">
         <label class="field">${t('rcGame')}<select class="select" name="match" disabled><option value="">${t('chooseOne')}</option></select></label>
-        <label class="field">${t('rcGamesOut')}<input class="input" name="games" type="number" min="1" max="20" inputmode="numeric" value="1"></label>
+        <label class="field rc-games">${t('rcGamesOut')}<input class="input" name="games" type="number" min="1" max="20" inputmode="numeric" value="1"></label>
         <label class="check-pill rc-life-pick"><input type="checkbox" name="life"><span>${t('rcLife')}</span></label>
       </div>
       <label class="field">${t('refReport')}<textarea class="input" name="reason" rows="2" placeholder="${t('rcReasonHint')}"></textarea></label>
