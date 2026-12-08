@@ -311,8 +311,8 @@ const divName = id => {
   if (!d) return id;
   const tier = tierOf(id);
   if (!tier) return (LANG === 'es' && d.es) || d.name;
-  // a split age group: "U-11 A" on admin pages, "U-11 Premier" on the public site
-  return `${ageBaseName(id)} ${location.hash.startsWith('#/admin') ? tier : TIER_NAMES[tier]}`;
+  // a split age group: "U-11 A" in the Schedule Planner (short), "U-11 Premier" everywhere else
+  return `${ageBaseName(id)} ${location.hash.startsWith('#/admin/schedule') ? tier : TIER_NAMES[tier]}`;
 };
 // Age groups split in two (state.divTiers: U-11 → A, its added U-11 B → B). The schedule sheet says just
 // "U-11"; the pictures put "Premier"/"Challengers" small under it.
@@ -769,12 +769,13 @@ const seasonName = div => (state.seasons && state.seasons[div]) || defaultSeason
 const seasonEnded = div => (state.seasonEnded || {})[div] || '';
 function updatedNote(div) {
   const when = lastUpdated(div);
-  const past = (state.archive || []).some(a => a.div === div);
+  // a split age group (U-11 Premier…) started over this season: its Games 1–5 archive isn't linked here
+  const past = !tierOf(div) && (state.archive || []).some(a => a.div === div);
   const ended = seasonEnded(div);
-  // One text span next to the green dot, so on a phone it wraps like a sentence instead of in columns.
-  return `<p class="updated"><span>${ended ? `<span class="final-tag">${t('finalTag')}</span> ` : ''}<b>${esc(seasonName(div))}</b>${ended
-    ? ` · ${t('seasonEndedOn')} <b>${fmtDate(ended)}</b>` : when ? ` · ${t('lastUpdated')}: <b>${when}</b>` : ''}${past
-    ? ` · <a href="#/archive" data-action="open-archive-div" data-for="${div}">${t('pastSeasons')} →</a>` : ''}</span></p>`;
+  // The season on top; last updated (and Past seasons) on the line under it.
+  const sub = [ended ? `${t('seasonEndedOn')} <b>${fmtDate(ended)}</b>` : when ? `${t('lastUpdated')}: <b>${when}</b>` : '',
+    past ? `<a href="#/archive" data-action="open-archive-div" data-for="${div}">${t('pastSeasons')} →</a>` : ''].filter(Boolean).join(' · ');
+  return `<p class="updated"><span>${ended ? `<span class="final-tag">${t('finalTag')}</span> ` : ''}<b>${esc(seasonName(div))}</b>${sub ? `<span class="updated-sub">${sub}</span>` : ''}</span></p>`;
 }
 
 function touch(div) {
@@ -1180,14 +1181,18 @@ function paRoleFields(name, role, other) {
     <label class="field pa-role-other" ${role === 'paRoleOther' ? '' : 'hidden'}>${t('paRoleOtherWhat')}<input class="input" name="${name}Other" autocomplete="off" value="${esc(other || '')}"></label>`;
 }
 const paRoleText = (role, other) => (!role ? '' : role === 'paRoleOther' ? other || t('paRoleOther') : PA_ROLES.includes(role) ? t(role) : role);
-function paTeamSelect(name, div, current, others) {
+function paTeamSelect(name, div, current, others, expanded) {
   const mine = [...(state.teams[div] || [])].sort((a, b) => a.localeCompare(b));
-  // "Reported by" can also be a team from another division (listed after, with its division).
-  const rest = others ? DIVISIONS.filter(d => d.id !== div).flatMap(d => (state.teams[d.id] || []).map(tm => [`${tm} (${divName(d.id)})`, tm, d.id])) : [];
-  return `<select class="select" name="${name}" ${div ? '' : 'disabled'}>
+  // "Reported by" can also be a team from another division: the list starts with this division's teams and
+  // "See teams in other divisions…" opens the rest (listed after, with their division). A report already
+  // made by another division's team opens with them showing.
+  const open = others && (expanded || String(current || '').includes('|'));
+  const rest = open ? DIVISIONS.filter(d => d.id !== div).flatMap(d => (state.teams[d.id] || []).map(tm => [`${tm} (${divName(d.id)})`, tm, d.id])) : [];
+  return `<select class="select" name="${name}" ${div ? '' : 'disabled'} ${others ? `data-change="pa-by" data-div="${div}"` : ''}>
     <option value="" ${current ? '' : 'selected'} ${others ? '' : 'disabled'}>${t(others ? 'paNotSure' : 'chooseOne')}</option>
     ${mine.map(tm => `<option value="${esc(tm)}" ${tm === current ? 'selected' : ''}>${esc(tm)}</option>`).join('')}
     ${rest.length ? `<optgroup label="${t('paOtherDivisions')}">${rest.map(([label, tm, d]) => `<option value="${esc(`${tm}|${d}`)}" ${`${tm}|${d}` === current ? 'selected' : ''}>${esc(label)}</option>`).join('')}</optgroup>` : ''}
+    ${others && !open ? `<option value="__more">${t('paSeeOther')}</option>` : ''}
   </select>`;
 }
 // The report fields (new report, or editing one).
@@ -1423,11 +1428,12 @@ const hasScorers = div => {
 };
 const scorerDiv = div => (hasScorers(div) ? div : '40');
 
-// In a division menu, a split age group's two halves (U-11 Premier · U-11 Challengers) share their own row.
+// In a division menu, a split age group's two halves share their own row, Challengers first
+// (U-11 Challengers · U-11 Premier).
 function ddItems(list, btn) {
   const out = [];
   list.forEach(d => {
-    if (tierOf(d.id) === 'B' && out.length && out[out.length - 1].pairOf === ageBaseName(d.id)) { out[out.length - 1].html += btn(d); return; }
+    if (tierOf(d.id) === 'B' && out.length && out[out.length - 1].pairOf === ageBaseName(d.id)) { out[out.length - 1].html = btn(d) + out[out.length - 1].html; return; }
     out.push(tierOf(d.id) ? { pairOf: ageBaseName(d.id), html: btn(d) } : { html: btn(d) });
   });
   return out.map(x => (x.pairOf ? `<div class="dd-pair">${x.html}</div>` : x.html)).join('');
@@ -9465,6 +9471,13 @@ document.addEventListener('change', e => {
   if (e.target.closest('.board')) {
     return e.target.matches('.tp-h, .tp-m') ? commitTimeBox(e.target) : boardChange(e.target);
   }
+  // "See teams in other divisions…": the list opens up in place (nothing else in the form changes)
+  if (e.target.dataset.change === 'pa-by' && e.target.value === '__more') {
+    const sel = e.target;
+    sel.insertAdjacentHTML('afterend', paTeamSelect(sel.name, sel.dataset.div, '', true, true));
+    const next = sel.nextElementSibling; sel.remove(); next.focus();
+    return;
+  }
   if (e.target.dataset.change === 'pa-div') {
     // new division: its teams and game days fill the menus (what's typed stays)
     const form = e.target.form, div = e.target.value;
@@ -9634,6 +9647,7 @@ document.addEventListener('change', e => {
     save(); return redrawBoard();
   }
   if (e.target.matches('.sheet .cell.name')) saveSheetRow(e.target.closest('tr'));
+
   if (e.target.dataset.change === 'sheet-team') { ui.sheetTeam = e.target.value; render(); }
   if (e.target.dataset.change === 'score-day') { ui[e.target.dataset.key] = e.target.value; return render(); }
   if (e.target.dataset.change === 'rc-filter-team') { ui.rcTeam = e.target.value; ui.rcEdit = null; return render(); }
@@ -9703,3 +9717,35 @@ function runUpgrades(fromCloud) {
 }
 runUpgrades();
 render();
+
+// Goleadores sheet (admin): a name longer than its box opens the box just enough to see it while typing.
+function fitNameBox(el) {
+  const td = el.closest('td');
+  el.classList.remove('name-long'); el.style.width = '';
+  if (document.activeElement !== el || el.scrollWidth <= el.clientWidth + 1) return;
+  // just enough for the name, and at most about three quarters wider than the column
+  el.style.width = `${Math.min(el.scrollWidth + 14, Math.round(td.clientWidth * 1.75), window.innerWidth * 0.9)}px`;
+  el.classList.add('name-long');
+}
+document.addEventListener('input', e => { if (e.target.matches && e.target.matches('.sheet .cell.name')) fitNameBox(e.target); });
+document.addEventListener('focusin', e => { if (e.target.matches && e.target.matches('.sheet .cell.name')) fitNameBox(e.target); });
+document.addEventListener('focusout', e => { if (e.target.matches && e.target.matches('.sheet .cell.name')) { e.target.classList.remove('name-long'); e.target.style.width = ''; } });
+
+// Goleadores sheet (admin): the column under the pointer lights up like the row does, so a game's goals
+// are easy to follow down the sheet (the name and × columns don't).
+let colHover = null;
+function markSheetCol(table, i) {
+  if (colHover) colHover.forEach(c => c.classList.remove('col-hover'));
+  colHover = null;
+  if (!table || i < 1) return;
+  const cells = [...table.rows].map(r => r.cells[i]).filter(c => c && !c.classList.contains('row-x'));
+  if (cells.length < 2 || cells.some(c => c.classList.contains('row-x'))) return;
+  cells.forEach(c => c.classList.add('col-hover'));
+  colHover = cells;
+}
+document.addEventListener('mouseover', e => {
+  const cell = e.target.closest && e.target.closest('.sheet td, .sheet th');
+  if (!cell) { if (colHover) markSheetCol(null); return; }
+  if (colHover && colHover.includes(cell)) return;
+  markSheetCol(cell.closest('.sheet'), cell.classList.contains('row-x') ? -1 : cell.cellIndex);
+});

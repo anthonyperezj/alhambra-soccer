@@ -1505,8 +1505,11 @@ input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner
 /* Goleadores sheet: names keep their capitals, and the name you're editing opens up wide enough to read
    (on a phone the name column is narrow). 16px text stops phones from zooming in while typing. */
 .sheet td.name-col:focus-within { z-index: 4; overflow: visible; }
-.sheet .cell.name:focus { position: relative; width: max(100%, min(80vw, 380px)); background: #fffaf0;
-  box-shadow: 0 6px 18px rgba(0,0,0,.18); border-radius: 6px; text-overflow: clip; }
+/* The name box keeps the column's size while typing; only a name too long for it opens the box a little
+   wider (over the next cells, without moving the table). Saved, a long name is cut off with "…". */
+.sheet .cell.name:focus { text-overflow: clip; }
+.sheet .cell.name.name-long { position: absolute; left: 0; top: 0; background: #fffaf0;
+  box-shadow: 0 6px 18px rgba(0,0,0,.18); border-radius: 6px; z-index: 5; }
 @media (max-width: 720px) {
   .sheet .name-col { min-width: 150px; max-width: 46vw; }
   .sheet .cell { font-size: 16px; }
@@ -1940,3 +1943,11 @@ form[data-form^="pa-"] > .field, .pa-card form > .field { margin-bottom: 12px; }
 .rc-life-pick { align-self: end; justify-self: start; margin-bottom: 4px; }
 /* Red cards: with Indefinite ban ticked there's no number of games to fill in */
 form:has(.rc-life-pick input:checked) .rc-games { display: none; }
+.updated .updated-sub { display: block; }
+/* The green "live" dot sits by Last updated (second line), not by the season name */
+.updated:has(.updated-sub)::before { display: none; }
+.updated .updated-sub::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--win);
+  box-shadow: 0 0 0 3px rgba(31,138,76,.18); margin: 0 8px 1px 2px; vertical-align: middle; }
+/* Goleadores sheet: the hovered column lights up like the hovered row; where they cross is a bit stronger */
+.sheet tbody tr:nth-child(n) td.col-hover:not(.no-game), .sheet tfoot tr:nth-child(n) td.col-hover:not(.no-game) { background: #fff6dc; }
+.sheet tbody tr:nth-child(n):hover td.col-hover:not(.no-game) { background: #ffe9a8; }
