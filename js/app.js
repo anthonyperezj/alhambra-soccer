@@ -6444,6 +6444,8 @@ function seasonRounds(div, rounds = rotationOf(div).rounds || {}) {
   const held = new Set((rotationOf(div).held || []).filter(r => !picked.has(r)));
   for (let g = 1; g <= n; g++) {
     if (g < gameStart(div)) { out[g] = 0; continue; } // weeks before the division started
+    // "Start over at Game N" (e.g. after teams were added): that game is Round 1 again and the rounds go on from there
+    if (g === +(rotationOf(div).restart || 0)) used.clear();
     const count = roundCount(rotationAt(div, g).size);
     if (used.size + [...held].filter(x => !used.has(x)).length >= count) used.clear();
     let r = rounds[g] ? ((rounds[g] - 1) % count) + 1 : 0;
@@ -6569,6 +6571,10 @@ function pageAdminRotation() {
       <div class="box-head"><h2>${t('teamNumbers')}</h2>
         ${rotationSwitch(div, t('rotationAuto'))}
         <label class="field inline">${t('howManyNumbers')} <input class="input" type="number" min="2" max="30" value="${rot.size}" data-change="rot-size"></label>
+        <label class="field inline">${t('rotRestartAt')} <select class="select" data-change="rot-restart">
+          <option value="">—</option>
+          ${Array.from({ length: Math.max(0, gameColumns(div) - 1) }, (_, i) => i + 2).filter(g => g >= next || g === +rot.restart)
+            .map(g => `<option value="${g}" ${g === +rot.restart ? 'selected' : ''}>${t('game')} ${g}</option>`).join('')}</select></label>
         <span class="field inline">${t('gamesInSeason')} <span class="stepper-cell">
           <button type="button" class="icon-btn" data-action="season-games" data-for="${div}" data-step="-1" aria-label="−1">−</button>
           <b>${gameColumns(div)}</b>
@@ -6661,6 +6667,8 @@ function rotRoundBoxes(div, next) {
   for (let r = 1; r <= count; r++) out.push({ r, c: 0, g: (byRound[r] || [])[0] || 0 });
   for (let c = 1; Object.values(byRound).some(l => l.length > c); c++)
     for (let r = 1; r <= count; r++) if ((byRound[r] || [])[c]) out.push({ r, c, g: byRound[r][c] });
+  // a rotation that starts over partway (Game 7 back to Round 1) is listed in game order
+  if (rotationOf(div).restart) out.sort((x, y) => (x.g || 1e9) - (y.g || 1e9));
   return out;
 }
 
@@ -9181,6 +9189,14 @@ document.addEventListener('change', e => {
     state.rotationOff = { ...(state.rotationOff || {}) };
     if (e.target.checked) delete state.rotationOff[div]; else state.rotationOff[div] = true;
     logAction(`${t('rotationAuto')} · ${divName(div)}: ${t(e.target.checked ? 'on' : 'off')}`);
+    save(); return render();
+  }
+  if (e.target.dataset.change === 'rot-restart') {
+    const div = ui.adminDiv, g = parseInt(e.target.value, 10) || 0;
+    state.rotation = state.rotation || {};
+    const rot = state.rotation[div] = { ...rotationOf(div) };
+    if (g) rot.restart = g; else delete rot.restart;
+    logAction(`${t('rotation')} · ${divName(div)}: ${t('rotRestartAt')} ${g ? `${t('game')} ${g}` : '—'}`);
     save(); return render();
   }
   if (e.target.dataset.change === 'rot-size') {
