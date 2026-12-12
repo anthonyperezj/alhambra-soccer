@@ -1436,7 +1436,20 @@ function ddItems(list, btn) {
     if (tierOf(d.id) === 'B' && out.length && out[out.length - 1].pairOf === ageBaseName(d.id)) { out[out.length - 1].html = btn(d) + out[out.length - 1].html; return; }
     out.push(tierOf(d.id) ? { pairOf: ageBaseName(d.id), html: btn(d) } : { html: btn(d) });
   });
-  return out.map(x => (x.pairOf ? `<div class="dd-pair">${x.html}</div>` : x.html)).join('');
+  // Every row is full width: ages that aren't split go three to a row, and a row left with two (U-17 · U-19)
+  // or one is shared out evenly instead of leaving a gap.
+  const html = [];
+  for (let i = 0; i < out.length;) {
+    if (out[i].pairOf) { html.push(`<div class="dd-pair">${out[i].html}</div>`); i++; continue; }
+    let j = i; while (j < out.length && !out[j].pairOf) j++;
+    const run = out.slice(i, j).map(x => x.html);
+    for (let k = 0; k < run.length; k += 3) {
+      const row = run.slice(k, k + 3);
+      html.push(row.length === 3 ? row.join('') : `<div class="dd-pair${row.length === 1 ? ' dd-one' : ''}">${row.join('')}</div>`);
+    }
+    i = j;
+  }
+  return html.join('');
 }
 function divPills(active, attr = 'data-div', { scorers = false, tours = false } = {}) {
   const btn = d => `<button class="pill ${d.id === active ? 'active' : ''}" ${attr}="${d.id}">${esc(divName(d.id))}</button>`;
@@ -3341,12 +3354,14 @@ function pageAdminSeasons() {
 }
 
 // Past seasons, newest first, grouped by season name.
+// A season saved before an age group was split (U-11 Games 1–5) was the whole age group: just "U-11".
+const archiveDivName = a => (tierOf(a.div) && /Games 1/.test(a.name) ? ageBaseName(a.div) : divName(a.div));
 function archiveListHTML(admin = false) {
   const byName = groupBy([...(state.archive || [])].reverse(), a => a.name);
   return [...byName].map(([name, items]) => `<div class="archive-season">
       <h3>${esc(name)}</h3>
       <div class="archive-divs">${items.map(a => `<span class="archive-item">
-        <button type="button" class="pill" data-action="open-archive" data-id="${a.id}">${esc(divName(a.div))}</button>
+        <button type="button" class="pill" data-action="open-archive" data-id="${a.id}">${esc(archiveDivName(a))}</button>
         ${admin && latestArchive(a.div) === a ? `<button type="button" class="link-btn" data-action="ask" data-confirm="bring-back" data-ask="bringBackQ" data-yes="yesBringBack" data-id="${a.id}">↶ ${t('bringBack')}</button>` : ''}
       </span>`).join('')}</div>
     </div>`).join('');
@@ -3367,13 +3382,13 @@ function pageArchive() {
   return `
   <div class="wrap page">
     <button type="button" class="link-btn" data-action="close-archive">← ${t('archive')}</button>
-    <h1 class="page-title">${esc(a.name)} · ${esc(divName(a.div))}</h1>
+    <h1 class="page-title">${esc(a.name)} · ${esc(archiveDivName(a))}</h1>
     ${champs.length ? `<p class="champion">${champs.join(' · ')}</p>` : ''}
     ${a.playoffs ? `<h2 class="sub">${t('playoffs')}</h2>${bracketHTML(a.div, false, 'playoffs', a)}` : ''}
     ${a.copa && a.copa.ko ? `<h2 class="sub">${t('copa')}</h2>${bracketHTML(a.div, false, 'copa', a)}` : ''}
     <h2 class="sub">${t('standings')}</h2>
     ${standingsTable(a.div, false, undefined, a)}
-    ${hasScorers(a.div) && a.scorers.length ? `<h2 class="sub">${t('scorers')}</h2>${scorerList(a.div, undefined, a)}` : ''}
+    ${hasScorers(a.div) && a.scorers.length ? `<h2 class="sub">${t('scorers')}</h2>${scorerList(a.div, 5, a)}` : ''}
     <h2 class="sub">${t('results')}</h2>
     ${[...days].reverse().map(d => `<div class="day">
       <h3 class="day-title">${t('game')} ${days.indexOf(d) + 1} · ${fmtDate(d, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</h3>

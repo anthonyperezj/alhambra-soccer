@@ -1951,3 +1951,4 @@ form:has(.rc-life-pick input:checked) .rc-games { display: none; }
 /* Goleadores sheet: the hovered column lights up like the hovered row; where they cross is a bit stronger */
 .sheet tbody tr:nth-child(n) td.col-hover:not(.no-game), .sheet tfoot tr:nth-child(n) td.col-hover:not(.no-game) { background: #fff6dc; }
 .sheet tbody tr:nth-child(n):hover td.col-hover:not(.no-game) { background: #ffe9a8; }
+.dd-grid .dd-pair.dd-one { grid-template-columns: 1fr; }
