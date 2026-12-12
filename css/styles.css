@@ -1952,3 +1952,5 @@ form:has(.rc-life-pick input:checked) .rc-games { display: none; }
 .sheet tbody tr:nth-child(n) td.col-hover:not(.no-game), .sheet tfoot tr:nth-child(n) td.col-hover:not(.no-game) { background: #fff6dc; }
 .sheet tbody tr:nth-child(n):hover td.col-hover:not(.no-game) { background: #ffe9a8; }
 .dd-grid .dd-pair.dd-one { grid-template-columns: 1fr; }
+/* The division menu stays under the black top banner when the page scrolls (still over the page itself) */
+.dd-menu { z-index: 15; }
