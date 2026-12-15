@@ -1954,3 +1954,5 @@ form:has(.rc-life-pick input:checked) .rc-games { display: none; }
 .dd-grid .dd-pair.dd-one { grid-template-columns: 1fr; }
 /* The division menu stays under the black top banner when the page scrolls (still over the page itself) */
 .dd-menu { z-index: 15; }
+/* Enter Scores: a long confirm question gets its own line under the buttons, so the teams and score keep their room */
+.score-row .row-actions .confirm-rm { flex-basis: 100%; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; text-align: center; }
