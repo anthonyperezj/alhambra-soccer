@@ -1195,7 +1195,7 @@ function paTeamSelect(name, div, current, others, expanded) {
   // made by another division's team opens with them showing.
   const open = others && (expanded || String(current || '').includes('|'));
   const rest = open ? DIVISIONS.filter(d => d.id !== div).flatMap(d => (state.teams[d.id] || []).map(tm => [`${tm} (${divName(d.id)})`, tm, d.id])) : [];
-  return `<select class="select" name="${name}" ${div ? '' : 'disabled'} ${others ? `data-change="pa-by" data-div="${div}"` : ''}>
+  return `<select class="select" name="${name}" ${div ? '' : 'disabled'} ${others ? `data-change="pa-by" data-pa-for="${div}"` : ''}>
     <option value="" ${current ? '' : 'selected'} ${others ? '' : 'disabled'}>${t(others ? 'paNotSure' : 'chooseOne')}</option>
     ${mine.map(tm => `<option value="${esc(tm)}" ${tm === current ? 'selected' : ''}>${esc(tm)}</option>`).join('')}
     ${rest.length ? `<optgroup label="${t('paOtherDivisions')}">${rest.map(([label, tm, d]) => `<option value="${esc(`${tm}|${d}`)}" ${`${tm}|${d}` === current ? 'selected' : ''}>${esc(label)}</option>`).join('')}</optgroup>` : ''}
@@ -5006,7 +5006,7 @@ function lengthTool(date, section, field, rows) {
   const open = ui.openLength === id;
   const differs = k => lengths[`${id}|${k}`] && lengths[`${id}|${k}`] !== lengthFor(field, sampleDiv(k));
   return `<button type="button" class="link-btn small ${keys.some(([k]) => differs(k)) ? 'changed' : ''}" data-action="toggle-length" data-id="${id}">${t('gameLength')}: ${summary}</button>
-    ${open ? `<div class="len-editor">${keys.map(([k, label]) => `<span class="len-row" data-section="${section}" data-field="${field}" data-k="${k}" data-div="${sampleDiv(k)}">
+    ${open ? `<div class="len-editor">${keys.map(([k, label]) => `<span class="len-row" data-section="${section}" data-field="${field}" data-k="${k}" data-len-div="${sampleDiv(k)}">
       ${label ? `<b>${label}</b>` : ''}
       <button type="button" class="icon-btn" data-action="len-step" data-step="-5" aria-label="−5">−</button>
       <span class="len-value">${fmtLen(durationFor(date, section, field, sampleDiv(k)))}</span>
@@ -8166,7 +8166,7 @@ document.addEventListener('click', e => {
     case 'close-move-day': ui.moveDay = null; return render();
     case 'toggle-length': ui.openLength = ui.openLength === el.dataset.id ? null : el.dataset.id; return redrawBoard();
     case 'len-step': case 'len-reset': {
-      const { section, field, k, div } = el.closest('.len-row').dataset;
+      const { section, field, k, lenDiv: div } = el.closest('.len-row').dataset;
       state.gameLengths = state.gameLengths || {};
       const lengths = state.gameLengths[ui.boardDate] = state.gameLengths[ui.boardDate] || {};
       const key = `${section}|${field}|${k}`;
@@ -9541,7 +9541,7 @@ document.addEventListener('change', e => {
   // "See teams in other divisions…": the list opens up in place (nothing else in the form changes)
   if (e.target.dataset.change === 'pa-by' && e.target.value === '__more') {
     const sel = e.target;
-    sel.insertAdjacentHTML('afterend', paTeamSelect(sel.name, sel.dataset.div, '', true, true));
+    sel.insertAdjacentHTML('afterend', paTeamSelect(sel.name, sel.dataset.paFor, '', true, true));
     const next = sel.nextElementSibling; sel.remove(); next.focus();
     return;
   }
