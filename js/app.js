@@ -7705,9 +7705,13 @@ function sheetFoot(div, team, cols) {
     // every game the team played that day and that counts for it (two games in a day add up)
     const day = m ? teamGames(div, team).filter(x => x.date === m.date && !x.left) : [];
     const done = day.filter(played);
-    const scored = done.length ? done.reduce((n, x) => n + (x.home === team ? x.hs : x.as), 0) : null;
+    // a default (forfeit) win shows its 3 (5 in futsal) as 0/3: nobody scored them, so it isn't marked red
+    const ff = day.filter(x => x.forfeitBy && !doubleForfeit(x) && !swappedForfeit(x) && x.date <= todayISO());
+    const ffGoals = ff.reduce((n, x) => n + (x.forfeitBy === team ? 0 : forfeitGoals(div)), 0);
+    const real = done.length ? done.reduce((n, x) => n + (x.home === team ? x.hs : x.as), 0) : null;
+    const scored = real === null && !ff.length ? null : (real || 0) + ffGoals;
     // red when the players' goals don't match the score, nothing entered yet included (0/4); 0/0 is fine
-    const off = scored !== null && sum !== scored;
+    const off = real !== null && sum !== real;
     const tip = day.map(x => `${fmtDate(x.date)} ${t('vs')} ${x.home === team ? x.away : x.home}${played(x) ? ` · ${t('scored')} ${x.home === team ? x.hs : x.as}` : ''}`).join(' + ');
     return `<td class="${off ? 'mismatch' : ''}" title="${esc(tip)}">${scored !== null ? `${sum}<small>/${scored}</small>` : sum || ''}</td>`;
   });
