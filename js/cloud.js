@@ -276,7 +276,13 @@ function applyCloud(parts) {
 }
 
 // While an admin is typing in a box, an update from someone else waits until they leave it.
-const typing = () => ui.admin && document.activeElement && document.activeElement.matches('#app input, #app textarea, #app select');
+// Busy: a box is focused, or a form on the page was filled in during the last 2 minutes and not sent yet
+// (a live update from another admin would redraw the page and wipe what was picked).
+let lastFormEdit = 0;
+document.addEventListener('input', e => { if (e.target.closest && e.target.closest('#app form')) { lastFormEdit = Date.now(); e.target.form && (e.target.form.dataset.dirty = '1'); } }, true);
+document.addEventListener('change', e => { if (e.target.closest && e.target.closest('#app form')) { lastFormEdit = Date.now(); e.target.form && (e.target.form.dataset.dirty = '1'); } }, true);
+const typing = () => ui.admin && ((document.activeElement && document.activeElement.matches('#app input, #app textarea, #app select'))
+  || (Date.now() - lastFormEdit < 120000 && !!document.querySelector('#app form[data-dirty]')));
 function applyWhenFree(parts) {
   CLOUD.waiting = parts;
   if (typing()) return setTimeout(() => CLOUD.waiting === parts && applyWhenFree(parts), 1200);
