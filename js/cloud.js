@@ -217,7 +217,8 @@ function listenPrivate() {
       if (lastSaved) { if (v === undefined) delete lastSaved[k]; else lastSaved[k] = JSON.parse(out[k]); }
       changed = true;
     });
-    if (changed) { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {} render(); }
+    // redraw when free: another admin's save (it adds a History line) mustn't wipe a form being filled in here
+    if (changed) { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {} redrawWhenFree(); }
     if (mine) setTimeout(() => pushPrivate(), 400);
   }, err => { console.warn('Could not read the admin-only data', err); });
 }
@@ -272,7 +273,7 @@ function applyCloud(parts) {
   applyFieldChanges();
   lastSaved = JSON.parse(JSON.stringify(state));
   try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
-  render();
+  renderKeepingForms();
 }
 
 // While an admin is typing in a box, an update from someone else waits until they leave it.
@@ -283,6 +284,32 @@ document.addEventListener('input', e => { if (e.target.closest && e.target.close
 document.addEventListener('change', e => { if (e.target.closest && e.target.closest('#app form')) { lastFormEdit = Date.now(); e.target.form && (e.target.form.dataset.dirty = '1'); } }, true);
 const typing = () => ui.admin && ((document.activeElement && document.activeElement.matches('#app input, #app textarea, #app select'))
   || (Date.now() - lastFormEdit < 120000 && !!document.querySelector('#app form[data-dirty]')));
+// A redraw for another admin's update keeps what was picked or typed in forms not sent yet.
+function renderKeepingForms() {
+  const kept = [...document.querySelectorAll('#app form[data-dirty]')].map(f => ({
+    key: `${f.dataset.form || ''}|${f.dataset.id || ''}`,
+    vals: [...f.elements].filter(e => e.name && !['file', 'submit', 'button'].includes(e.type))
+      .map(e => ({ name: e.name, type: e.type, value: e.value, checked: e.checked })) }));
+  render();
+  kept.forEach(k => {
+    const f = [...document.querySelectorAll('#app form')].find(x => `${x.dataset.form || ''}|${x.dataset.id || ''}` === k.key);
+    if (!f) return;
+    k.vals.forEach(v => {
+      const els = [...f.elements].filter(e => e.name === v.name);
+      if (v.type === 'checkbox' || v.type === 'radio') { const el = els.find(e => e.value === v.value); if (el) el.checked = v.checked; return; }
+      const el = els[0]; if (!el) return;
+      if (el.tagName === 'SELECT' && v.value && ![...el.options].some(o => o.value === v.value)) return;
+      el.value = v.value;
+    });
+    f.dataset.dirty = '1';
+  });
+}
+let redrawWaiting = false;
+function redrawWhenFree() {
+  if (redrawWaiting) return;
+  if (typing()) { redrawWaiting = true; return setTimeout(() => { redrawWaiting = false; redrawWhenFree(); }, 1200); }
+  renderKeepingForms();
+}
 function applyWhenFree(parts) {
   CLOUD.waiting = parts;
   if (typing()) return setTimeout(() => CLOUD.waiting === parts && applyWhenFree(parts), 1200);
