@@ -25,6 +25,13 @@ function applyFieldChanges() {
   Object.keys(state.removedFields || {}).forEach(f => delete FIELDS[f]);
   // renamed in Admin → Fields (the field keeps its id, so its games and settings stay with it)
   Object.entries(state.fieldNames || {}).forEach(([f, n]) => { if (FIELDS[f]) FIELDS[f] = n; });
+  // each place's fields in number order by their shown name (a renamed "Field 6" goes after "Field 5")
+  const place = f => FIELDS[f].split(' – ')[0], places = [...new Set(Object.keys(FIELDS).map(place))];
+  const numbered = f => /\d/.test(FIELDS[f].split(' – ').slice(1).join(' – ')); // a "Stadium" goes before the numbered fields
+  const sorted = Object.keys(FIELDS).sort((a, b) => places.indexOf(place(a)) - places.indexOf(place(b))
+    || numbered(a) - numbered(b) || FIELDS[a].localeCompare(FIELDS[b], undefined, { numeric: true }));
+  const names = { ...FIELDS };
+  sorted.forEach(f => { delete FIELDS[f]; FIELDS[f] = names[f]; });
 }
 const isOpenField = f => !(state.fieldsClosed || {})[f];
 // A field's original name: the league's usual setup (times, lengths, which divisions play there) follows it, even after a rename.
@@ -4382,6 +4389,7 @@ const ADULT_SLOTS = {
   },
   varonil: {
     'Rio de Los Angeles State Park – Field 1': ['14:00', '15:15', '16:30', '17:45', '19:00'],
+    'Rio de Los Angeles State Park – Field 5': ['15:00', '16:15'],
   },
 };
 
@@ -5733,7 +5741,7 @@ function sheetHTML(date, sec) {
       // a field that was deleted since keeps its id as its name
       const na = FIELDS[a] || a, nb = FIELDS[b] || b;
       const pa = SHEET_PLACE_ORDER.indexOf((baseName(a) || a).split(' – ')[0]), pb = SHEET_PLACE_ORDER.indexOf((baseName(b) || b).split(' – ')[0]);
-      return (pa < 0 ? 99 : pa) - (pb < 0 ? 99 : pb) || na.localeCompare(nb);
+      return (pa < 0 ? 99 : pa) - (pb < 0 ? 99 : pb) || na.localeCompare(nb, undefined, { numeric: true });
     });
   if (sec === 'futsal') return futsalSheetHTML(date, day, fields);
   const divLabel = (r) => {
