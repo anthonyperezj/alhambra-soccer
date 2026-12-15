@@ -4276,6 +4276,8 @@ function editGameHTML(m) {
       ${m.forfeitBy || m.playoff || m.fromFriendly ? '' : `<label class="field">${t('forfeitPlayedLabel')}
         <select class="select" name="eforfeit"><option value="">${t('forfeitPlayedNone')}</option>${[m.away, m.home].map(l => `<option value="${esc(l)}" ${m.forfeitPlayed === l ? 'selected' : ''}>${esc(t('forfeitPlayedOpt').replace('{w}', l === m.home ? m.away : m.home).replace('{l}', l))}</option>`).join('')}</select>
         <small class="muted">${t('forfeitPlayedHelp')}</small></label>`}
+      ${m.playoff || m.filler || m.fromFriendly || m.forfeitBy ? '' : `<label class="check-pill make-friendly"><input type="checkbox" name="efriendly"><span>${t('makeFriendly')}</span></label>
+        <small class="muted">${t('makeFriendlyHelp')}</small>`}
       <p class="warn" hidden></p>
       <div class="edit-actions">
         <button type="button" class="btn btn-sm btn-outline" data-action="cancel-edit-game">${t('cancel')}</button>
@@ -4300,6 +4302,7 @@ function saveEditGame(form) {
     warn.textContent = `${t('fillIn')}: ${t(!FIELDS[field] ? 'field' : 'time')}`; warn.hidden = false; return;
   }
   const start = (h % 12 + (ap === 'PM' ? 12 : 0)) * 60 + mi;
+  if (form.efriendly && form.efriendly.checked) return gameToFriendly(m, start, field, home, away);
   const day = (state.matchDays || {})[m.date];
   if (day) Object.values(day).forEach(sec => Object.values(sec).forEach(rows => rows.forEach(r => {
     if (r.mid === m.id) Object.assign(r, { mid: null, home: '', away: '' });
@@ -4331,6 +4334,30 @@ function saveEditGame(form) {
   return toast(clashes.length
     ? `${t('editOverlap')}: ${clashes.map(({ m: x }) => `${x.home} ${t('vs')} ${x.away} (${x.time})`).join(', ')}`
     : `${t('saved')}: ${m.home} ${t('vs')} ${m.away} · ${m.time} · ${FIELDS[field]}`);
+}
+
+// Edit → "Make it a friendly": the game comes off scores, standings and game numbers and becomes a friendly
+// in its slot on the Schedule planner (Enter scores → Friendlies keeps its score; it can still count for a team there).
+function gameToFriendly(m, start, field, home, away) {
+  const sec = groupOf(m.div) || 'youth';
+  state.matchDays = state.matchDays || {};
+  const day = state.matchDays[m.date] = state.matchDays[m.date] || {};
+  Object.values(day).forEach(s => Object.values(s).forEach(rows => rows.forEach(r => {
+    if (r.mid === m.id) Object.assign(r, { mid: null, home: '', away: '' });
+  })));
+  day[sec] = day[sec] || {};
+  const rows = day[sec][field] = day[sec][field] || [];
+  let r = rows.find(x => x.t === start && !x.hold && !rowTaken(m.date, x));
+  if (!r) { r = newRow(start, true); rows.push(r); rows.sort((a, b) => a.t - b.t); }
+  Object.assign(r, { friendly: true, fdiv: m.div, div: '', home, away, mid: null,
+    fhs: Number.isInteger(m.hs) ? m.hs : null, fas: Number.isInteger(m.as) ? m.as : null });
+  delete r.league; delete r.allDivs;
+  state.matches = state.matches.filter(x => x.id !== m.id);
+  touch(m.div);
+  logAction(`${t('logGameEdited')} · ${divName(m.div)}: ${home} ${t('vs')} ${away} · ${fmtDate(m.date)} ${fromMin(start)} · ${FIELDS[field]} → ${t('friendly')}`);
+  ui.editGame = null;
+  save(); render();
+  return toast(`${t('friendly')}: ${home} ${t('vs')} ${away} · ${fromMin(start)} · ${FIELDS[field]}`);
 }
 
 // "+ Add a game" under a game day, for a game that was never on the schedule (e.g. a make-up game).
@@ -4427,6 +4454,7 @@ function findConflicts({ date, start, field, div, teams, ignore }) {
   const end = start + durationFor(date, groupOf(div), field, div);
   return state.matches.filter(m => {
     if (m.date !== date || m.id === ignore) return false;
+    if (m.forfeitBy) return false; // a forfeit isn't played: no field or time to clash with
     const s = toMin(m.time);
     if (!(start < s + durationFor(m.date, groupOf(m.div), m.field, m.div) && s < end)) return false;
     return m.field === field || (m.div === div && teams.some(n => n && (n === m.home || n === m.away)));
