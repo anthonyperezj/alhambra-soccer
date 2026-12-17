@@ -1956,3 +1956,7 @@ form:has(.rc-life-pick input:checked) .rc-games { display: none; }
 .dd-menu { z-index: 15; }
 /* Enter Scores: a long confirm question gets its own line under the buttons, so the teams and score keep their room */
 .score-row .row-actions .confirm-rm { flex-basis: 100%; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; text-align: center; }
+/* Game rotation: games whose matchups were set by hand */
+.rot-fixed { margin: 18px 0; }
+.rot-fixed .rot-pair.rot-repeat > span { font-weight: 700; }
+.rot-fixed .rot-pair .tag { white-space: nowrap; font-size: 10px; padding: 1px 6px; }

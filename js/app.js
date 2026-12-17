@@ -3925,9 +3925,10 @@ function rotationPlan(div, team, wanted) {
     const busy = new Set(teamGames(div, team).filter(m => !m.left).map(m => gameNumber(div, m.date)));
     for (let g = Math.max(1, nextGameNumber(div)); g <= gameColumns(div); g++) {
       if (busy.has(g)) continue;
-      const pair = gameRound(div, g) ? rotationRound(rot.size, gameRound(div, g)).find(x => x.includes(me)) : null;
+      const fx = fixedOpponent(div, g, team);
+      const pair = fx === null && gameRound(div, g) ? rotationRound(rot.size, gameRound(div, g)).find(x => x.includes(me)) : null;
       const o = pair && (pair[0] === me ? pair[1] : pair[0]);
-      const name = o && o <= rot.size ? rot.numbers[o] : '';
+      const name = fx !== null ? (fx === 'rest' ? '' : fx) : o && o <= rot.size ? rot.numbers[o] : '';
       if (name && wanted.includes(name) && !out.some(x => x.team === name)) out.push({ team: name, game: g });
     }
   }
@@ -6536,9 +6537,20 @@ function currentNames(div, numbers) {
   return Object.fromEntries(Object.entries(numbers).map(([k, v]) => [k, fix(v)]));
 }
 const rotationNumber = (div, team) => +(Object.entries(rotationOf(div).numbers).find(([, n]) => n === team) || [])[0] || 0;
+// Matchups set by hand for a game (state.rotation[div].fixed[g] = [[team, team], …]) win over the numbers:
+// the opponent's name, 'rest' when the team isn't in that game's list, or null when the game has none set.
+const fixedGames = div => rotationOf(div).fixed || {};
+function fixedOpponent(div, g, team) {
+  const list = fixedGames(div)[g];
+  if (!list) return null;
+  const pair = list.find(p => p.includes(team));
+  return pair ? (pair[0] === team ? pair[1] : pair[0]) : 'rest';
+}
 // Who a team plays on a date by the rotation: a team name, 'rest', or '' when it isn't set up.
 function rotationOpponent(div, date, team) {
   const g = gameNumber(div, date), rot = rotationAt(div, g);
+  const fixed = fixedOpponent(div, g, team);
+  if (fixed !== null) return fixed;
   const me = +(Object.entries(rot.numbers).find(([, n]) => n === team) || [])[0] || 0;
   if (!me) return '';
   const rd = gameRound(div, g);
@@ -6647,7 +6659,8 @@ function pageAdminRotation() {
     </section>
     ${(() => { const sr = seasonRounds(div); ui.rotSeason = sr; ui.rotPlayed = {}; for (let g = 1; g < next; g++) (ui.rotPlayed[sr[g]] = ui.rotPlayed[sr[g]] || []).push(g); return ''; })()}
     ${roundTrackerHTML(div, next)}
-    <div class="rot-grid">${rotRoundBoxes(div, next).map(({ r, c, g }) => {
+    ${fixedBoxesHTML(div, next)}
+    <div class="rot-grid">${rotRoundBoxes(div, next).filter(b => !(b.g && fixedGames(div)[b.g])).map(({ r, c, g }) => {
       // one box per round: its matchups never change; the header says which week plays it (or TBD)
       const key = `${r}.${c}`, open = ui.rotEditR === key && ui.rotDraft && ui.rotDraft.key === key;
       const held = !g && (rot.held || []).includes(r);
@@ -6688,6 +6701,25 @@ function pageAdminRotation() {
         ${rotationRound(at.size, r).map(([a, b]) => `<div class="rot-pair"><span>${cell(a, at, g || next)}</span><i>${t('vs')}</i><span>${cell(b, at, g || next)}</span></div>`).join('')}
       </div>`;
     }).join('')}</div>`);
+}
+// Games whose matchups were set by hand: listed in game order, team names only (no numbers).
+function fixedBoxesHTML(div, next) {
+  const fixed = fixedGames(div), gs = Object.keys(fixed).map(Number).sort((a, b) => a - b);
+  if (!gs.length) return '';
+  const meets = {}; // a matchup already played or set earlier in the season shows as a repeat
+  const key = (a, b) => [a, b].sort().join('|');
+  state.matches.filter(m => m.div === div && !m.playoff && !m.forfeitBy && !m.fromFriendly && gameNumber(div, m.date) < gs[0])
+    .forEach(m => { meets[key(m.home, m.away)] = true; });
+  return `<section class="rot-fixed">
+    <div class="box-head"><h2>${t('rotFixedTitle')}</h2>
+      <button type="button" class="btn btn-sm btn-outline danger-outline" data-action="ask" data-confirm="rot-fixed-clear" data-ask="askRotFixedClear">${t('rotFixedClear')}</button></div>
+    <p class="note">${t('rotFixedHelp')}</p>
+    <div class="rot-grid">${gs.map(g => `<div class="rot-game ${g === next ? 'next' : ''}">
+      <div class="rot-head"><span class="rot-game-name">${t('game')} ${g}</span><span class="muted">${rotGameDate(div, g)}</span>${g === next ? `<span class="tag">${t('nextGame')}</span>` : g < next ? `<span class="tag rot-played-tag">${t('rotPlayedTag')}</span>` : ''}</div>
+      ${fixed[g].map(([a, b]) => { const rep = meets[key(a, b)]; meets[key(a, b)] = true;
+        return `<div class="rot-pair ${rep ? 'rot-repeat' : ''}"><span>${esc(a)}</span><i>${t('vs')}</i><span>${esc(b)}${rep ? ` <span class="tag">${t('rotRepeat')}</span>` : ''}</span></div>`; }).join('')}
+    </div>`).join('')}</div>
+  </section>`;
 }
 // Rotation edits wait in a draft (ui.rotDraft) until Save. Week first; numbers and how many go on the Next
 // game and every game after it (games already played keep theirs).
@@ -6760,13 +6792,17 @@ function syncRotationForfeits() {
     const days = [...new Set([...booked, coming])].filter(d => d >= (w.on || '') && (!po || d < po.on) && gameNumber(div, d) <= gameColumns(div));
     days.forEach(date => {
       const g = gameNumber(div, date), at = rotationAt(div, g);
-      const me = +(Object.entries(at.numbers).find(([, n]) => n === w.team) || [])[0] || 0;
-      if (!me) return;
-      const rd = gameRound(div, g);
-      if (!rd) return;
-      const pair = rotationRound(at.size, rd).find(p => p.includes(me));
-      const otherN = pair && (pair[0] === me ? pair[1] : pair[0]);
-      const other = otherN && otherN <= at.size ? at.numbers[otherN] : '';
+      const fx = fixedOpponent(div, g, w.team);
+      let other = fx === 'rest' ? '' : fx;
+      if (fx === null) {
+        const me = +(Object.entries(at.numbers).find(([, n]) => n === w.team) || [])[0] || 0;
+        if (!me) return;
+        const rd = gameRound(div, g);
+        if (!rd) return;
+        const pair = rotationRound(at.size, rd).find(p => p.includes(me));
+        const otherN = pair && (pair[0] === me ? pair[1] : pair[0]);
+        other = otherN && otherN <= at.size ? at.numbers[otherN] : '';
+      }
       if (!other || withdrawnIn(div).some(x => x.team === other)) return;
       if ((w.left || []).some(m => m.date === date && (m.home === w.team || m.away === w.team))) return;
       if (state.matches.some(m => m.div === div && m.date === date && !m.forfeitBy && !m.fromFriendly && (m.home === other || m.away === other))) return;
@@ -8104,6 +8140,13 @@ document.addEventListener('click', e => {
       delete state.playoffs[div];
       touch(div);
       logAction(`${t('cancelPlayoffs')} · ${divName(div)}`);
+      save(); return render();
+    }
+    case 'rot-fixed-clear': {
+      const rot = state.rotation[ui.adminDiv];
+      if (!rot || !rot.fixed) return;
+      delete rot.fixed;
+      logAction(`${t('rotFixedClear')} · ${divName(ui.adminDiv)}`);
       save(); return render();
     }
     case 'rot-clear': return setRotation(ui.adminDiv, { size: rotationOf(ui.adminDiv).size, numbers: {} }, t('clearNumbers'));
