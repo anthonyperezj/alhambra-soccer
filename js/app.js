@@ -6788,8 +6788,9 @@ function syncRotationForfeits() {
     if (!hasRotation(div)) return;
     const po = playoffsOf(div);
     const booked = [...new Set(state.matches.filter(m => m.div === div && !m.playoff && !m.fromFriendly).map(m => m.date))];
-    const last = lastPlayDay(div), coming = last >= todayISO() ? last : addDays(last, 7);
-    const days = [...new Set([...booked, coming])].filter(d => d >= (w.on || '') && (!po || d < po.on) && gameNumber(div, d) <= gameColumns(div));
+    // the coming game day only if it's still ahead (a skipped week never becomes a game day of its own)
+    const last = lastPlayDay(div), coming = last >= todayISO() ? last : addDays(last, 7) >= todayISO() ? addDays(last, 7) : '';
+    const days = [...new Set([...booked, coming].filter(Boolean))].filter(d => d >= (w.on || '') && (!po || d < po.on) && gameNumber(div, d) <= gameColumns(div));
     days.forEach(date => {
       const g = gameNumber(div, date), at = rotationAt(div, g);
       const fx = fixedOpponent(div, g, w.team);
