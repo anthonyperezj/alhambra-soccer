@@ -9831,6 +9831,14 @@ document.addEventListener('click', e => {
   document.querySelector('.admin-nav')?.classList.remove('open');
   document.querySelector('[data-action="admin-menu"]')?.setAttribute('aria-expanded', 'false');
 }, true);
+// Scores from the menu (or any plain link to it) opens the division you're on at its latest game week, never a
+// team picked earlier from the standings.
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a[href="#/scores"]');
+  if (!a || a.dataset.action) return;
+  ui.team = ''; ui.scoreDay = null; ui.fromStandings = false;
+  if (location.hash === '#/scores') { e.preventDefault(); ui.menuOpen = false; render(); window.scrollTo(0, 0); }
+}, true);
 window.addEventListener('hashchange', () => { if (location.hash !== '#/scores') ui.fromStandings = false; ui.menuOpen = false; ui.adminMenuOpen = false; render(); window.scrollTo(0, 0); });
 
 setLang(LANG);
