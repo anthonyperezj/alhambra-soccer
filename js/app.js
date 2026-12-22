@@ -706,6 +706,20 @@ const swappedLosers = x => (x.filler && !x.countOnly && !x.fromFriendly ? [...st
 const fillsForForfeit = (x, list = state.matches) => !!x.filler && !x.countOnly && !x.fromFriendly
   && list.some(m => m.forfeitBy && !doubleForfeit(m) && m.div === x.div && m.date === x.date && forfeitWinner(m) === x.fillerTeam);
 
+// How a game counted for one team, the way the standings count it: 'W', 'D', 'L', or '' when it doesn't
+// count for that team (a guest side, a friendly, or a forfeit win the team's replacement game took over).
+function teamOutcome(game, team) {
+  const fg = game.filler && game.filler.regular && game.filler.gone;
+  if (fg === team) return game.date <= todayISO() ? 'L' : '';
+  const r = resultOf(game);
+  if (!r || game.fromFriendly) return '';
+  const m = { ...game, ...r };
+  const counts = m.fillerCounts || fillsForForfeit(game);
+  if ((m.fillerTeam === team && !counts) || (forfeitSwap(game) && forfeitWinner(game) === team)) return '';
+  if (m.double) return 'L';
+  const mine = team === m.home ? m.hs : m.as, theirs = team === m.home ? m.as : m.hs;
+  return mine > theirs ? 'W' : mine < theirs ? 'L' : 'D';
+}
 function standings(div, matches = state.matches, teams = state.teams[div], out = matches === state.matches ? withdrawnIn(div) : []) {
   const gone = new Set(out.map(w => w.team));
   const rows = new Map();
@@ -1508,15 +1522,18 @@ const shownField = m => FIELDS[m.playedField || m.field] || m.playedField || m.f
 const postponedTag = m => (m.playedOn ? `<span class="tag postponed">${t('playedLater')}</span>`
   : m.postponed ? `<span class="tag postponed">${t('postponed')}</span>` : '');
 
-function matchCard(game, showDiv) {
+function matchCard(game, showDiv, forTeam) {
   // A game against a withdrawn team can count as a 3–0 forfeit.
   const r = resultOf(game);
+  // On one team's scores: a colored edge and a Win / Draw / Loss badge for that team
+  const out = forTeam && (game.home === forTeam || game.away === forTeam || (game.filler && game.filler.gone === forTeam)) ? teamOutcome(game, forTeam) : '';
   const m = r ? { ...game, ...r } : game;
   const done = !!r;
   const hw = done && m.hs > m.as, aw = done && m.as > m.hs;
   // Postponed with no new date yet: it stays under its game day and says the date is to be decided.
   const tbd = !m.left && notRescheduled(m);
-  return `<article class="match ${done ? 'done' : 'upcoming'} ${tbd ? 'tbd' : ''}">
+  return `<article class="match ${done ? 'done' : 'upcoming'} ${tbd ? 'tbd' : ''} ${out ? `has-res res-${out}` : ''}">
+    ${out ? `<span class="res-badge">${t(out === 'W' ? 'resWin' : out === 'D' ? 'resDraw' : 'resLoss')}</span>` : ''}
     <div class="match-meta">
       ${showDiv ? `<span class="tag">${esc(divName(m.div))}</span>` : ''}
       ${m.playoff ? `<span class="tag playoff-tag">${esc(roundLabel(m.div, m.playoff))}</span>` : ''}
@@ -1571,7 +1588,7 @@ function publicLogo(name, spacer, div) {
 // stay right; their row just isn't shown, and the places are numbered without them.
 const hiddenFromStandings = div => new Set((state.standingsHidden || {})[div] || []);
 const shownStandings = div => standings(div).filter(r => !hiddenFromStandings(div).has(r.team));
-function standingsTable(div, compact, limit, past) {
+function standingsTable(div, compact, limit, past, link) {
   const rows = (past ? standings(div, past.matches, past.teams, past.withdrawn || []) : shownStandings(div)).slice(0, limit);
   const full = !compact;
   return `<div class="table-card">
@@ -1582,7 +1599,9 @@ function standingsTable(div, compact, limit, past) {
         <th>${t('gd')}</th><th>${t('pts')}</th><th class="hide-sm form-col">${t('form')}</th>
       </tr></thead>
       <tbody>${rows.map((r, i) => `<tr class="${['top', 'second', 'third'][i] || ''}">
-        <td class="rank">${i + 1}</td><td class="left team-cell"><span class="team-with-logo">${publicLogo(r.team, true, div)}<span class="${longWord(r.team) ? 'long-name' : ''}">${esc(r.team)}</span></span></td><td>${r.p}</td>
+        <td class="rank">${i + 1}</td><td class="left team-cell"><span class="team-with-logo">${publicLogo(r.team, true, div)}${link
+          ? `<a class="team-link ${longWord(r.team) ? 'long-name' : ''}" href="#/scores" data-action="team-scores" data-team="${esc(r.team)}" data-tdiv="${div}">${esc(r.team)}</a>`
+          : `<span class="${longWord(r.team) ? 'long-name' : ''}">${esc(r.team)}</span>`}</span></td><td>${r.p}</td>
         ${full ? `<td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td class="hide-sm">${r.gf}</td><td class="hide-sm">${r.ga}</td>` : ''}
         <td>${r.gd > 0 ? '+' : ''}${r.gd}</td><td class="pts">${r.pts}</td>
         <td class="hide-sm form-col">${formChips([...r.form].reverse())}</td>
@@ -1697,7 +1716,7 @@ function pageHome() {
       <div class="leaders-grid ${hasScorers(d) ? '' : 'single'}">
         <div>
           <div class="mini-head"><h3>${t('standings')} · ${esc(divName(d))}</h3><a href="#/standings">${t('fullStandings')} →</a></div>
-          ${standingsTable(d, true, 5)}
+          ${standingsTable(d, true, 5, null, true)}
         </div>
         ${hasScorers(d) ? `<div>
           <div class="mini-head"><h3>${t('scorers')} · ${esc(divName(d))}</h3><a href="#/scorers">${t('allScorers')} →</a></div>
@@ -1753,6 +1772,8 @@ function teamFilter(teams) {
   </select>`;
 }
 
+// "← Back to standings" after a team's name was tapped in the standings; otherwise "Go to standings".
+const toStandingsBtn = cls => `<a class="btn btn-sm btn-outline to-standings ${cls}" href="#/standings" data-action="to-standings">${ui.fromStandings ? `← ${t('backToStandings')}` : `${t('goToStandings')} →`}</a>`;
 function pageScores() {
   const teams = state.teams[ui.div] || [];
   const list = [...state.matches.filter(shownPublicly), ...forfeitStubs(ui.div).filter(m => resultOf(m) && !swappedForfeit(m))]
@@ -1763,24 +1784,24 @@ function pageScores() {
     return `
   <div class="wrap page">
     <h1 class="page-title">${t('scores')}</h1>
-    <div class="toolbar">${divPills(ui.div)}${teamFilter(teams)}</div>
-    ${picker}
+    <div class="toolbar">${divPills(ui.div)}<div class="team-row">${teamFilter(teams)}${toStandingsBtn('mobile-only')}</div></div>
+    <div class="picker-row">${picker}${toStandingsBtn('desktop-only')}</div>
     ${ui.team && teams.includes(ui.team) ? teamBanner(ui.team, ui.div) : ''}
     <h2 class="sub">${esc(dayLabel(day))}</h2>
-    <div class="stack">${games.map(m => matchCard(m)).join('') || empty(t('noMatches'))}</div>
+    <div class="stack">${games.map(m => matchCard(m, false, teams.includes(ui.team) ? ui.team : '')).join('') || empty(t('noMatches'))}</div>
   </div>`;
   }
   const results = [...list].sort((a, b) => byDateTime(b, a));
   const days = items => [...groupBy(items, m => m.date)].map(([date, ms]) => `
     <div class="day">
       <h3 class="day-title">${esc(dayLabel(date).replace(` ${t('of')} ${gameColumns(ui.div)}`, ''))}</h3>
-      <div class="stack">${ms.map(m => matchCard(m)).join('')}</div>
+      <div class="stack">${ms.map(m => matchCard(m, false, teams.includes(ui.team) ? ui.team : '')).join('')}</div>
     </div>`).join('');
   return `
   <div class="wrap page">
     <h1 class="page-title">${t('scores')}</h1>
-    <div class="toolbar">${divPills(ui.div)}${teamFilter(teams)}</div>
-    ${picker}
+    <div class="toolbar">${divPills(ui.div)}<div class="team-row">${teamFilter(teams)}${toStandingsBtn('mobile-only')}</div></div>
+    <div class="picker-row">${picker}${toStandingsBtn('desktop-only')}</div>
     ${ui.team && teams.includes(ui.team) ? teamBanner(ui.team, ui.div) : ''}
     <h2 class="sub">${t('latest')}</h2>
     ${days(results) || empty(t('noMatches'))}
@@ -2384,7 +2405,7 @@ function pageStandings() {
     <div class="toolbar">${divPills(ui.div)}</div>
     <div class="updated-row">${updatedNote(ui.div)}${exportButtons('standings')}</div>
     ${playoffsOf(ui.div) ? `<a class="po-banner" href="#/playoffs">${t('inPlayoffs')} →</a>` : ''}
-    ${standingsTable(ui.div)}
+    ${standingsTable(ui.div, false, undefined, null, true)}
   </div>`;
 }
 
@@ -8200,6 +8221,19 @@ document.addEventListener('click', e => {
       return table.querySelector('.own-row').previousElementSibling.querySelector('.cell.name').focus();
     }
     case 'board-section': ui.boardSection = el.dataset.section; return render();
+    case 'to-standings': {
+      e.preventDefault();
+      ui.fromStandings = false;
+      location.hash = '#/standings'; return window.scrollTo(0, 0);
+    }
+    case 'team-scores': {
+      // a team's name in the standings: that team's games on the Scores page
+      e.preventDefault();
+      ui.div = el.dataset.tdiv; ui.team = el.dataset.team; ui.scoreDay = 'all'; ui.fromStandings = true;
+      try { localStorage.setItem('asl-div', ui.div); } catch (err) {}
+      if (location.hash !== '#/scores') location.hash = '#/scores'; else render();
+      return window.scrollTo(0, 0);
+    }
     case 'score-day': {
       const { key } = el.dataset;
       const days = pickerDays(el.dataset.for, el.dataset.public === '1');
@@ -9797,7 +9831,7 @@ document.addEventListener('click', e => {
   document.querySelector('.admin-nav')?.classList.remove('open');
   document.querySelector('[data-action="admin-menu"]')?.setAttribute('aria-expanded', 'false');
 }, true);
-window.addEventListener('hashchange', () => { ui.menuOpen = false; ui.adminMenuOpen = false; render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { if (location.hash !== '#/scores') ui.fromStandings = false; ui.menuOpen = false; ui.adminMenuOpen = false; render(); window.scrollTo(0, 0); });
 
 setLang(LANG);
 // Futsal forfeits are 5–0: the wording follows the division being looked at.
