@@ -1777,7 +1777,9 @@ const toStandingsBtn = cls => `<a class="btn btn-sm btn-outline to-standings ${c
 function pageScores() {
   const teams = state.teams[ui.div] || [];
   const list = [...state.matches.filter(shownPublicly), ...forfeitStubs(ui.div).filter(m => resultOf(m) && !swappedForfeit(m))]
-    .filter(m => m.div === ui.div && (!ui.team || m.home === ui.team || m.away === ui.team));
+    .filter(m => m.div === ui.div && (!ui.team || m.home === ui.team || m.away === ui.team))
+    // a forfeit that counts only for the team that forfeited doesn't show on the other team's scores
+    .filter(m => !(ui.team && m.forfeitBy && m.countOnly && m.fillerTeam === ui.team));
   const { day, html: picker, label: dayLabel } = gameDayPicker(ui.div, 'scoreDay', true);
   if (day !== 'all') {
     const games = list.filter(m => m.date === day).sort(byDateTime);
